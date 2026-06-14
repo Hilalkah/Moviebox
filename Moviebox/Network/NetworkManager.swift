@@ -6,9 +6,10 @@
 //
 
 import Foundation
+import Combine
 
 protocol NetworkManagerProtocol {
-    func fetch<T: BaseRequest>(with requestModel: T) async throws -> T.responseModel
+    func fetch<T: BaseRequest>(with requestModel: T) -> AnyPublisher<T.responseModel, Error>
 }
 
 final class NetworkManager: NetworkManagerProtocol {
@@ -19,26 +20,36 @@ final class NetworkManager: NetworkManagerProtocol {
         self.urlSession = urlSession
     }
     
-    func fetch<T: BaseRequest>(with requestModel: T) async throws -> T.responseModel {
+    func fetch<T: BaseRequest>(with requestModel: T) -> AnyPublisher<T.responseModel, Error> {
         
         var urlComponents = URLComponents(url: requestModel.baseUrl, resolvingAgainstBaseURL: false)
         urlComponents?.path = requestModel.path
         urlComponents?.queryItems = requestModel.urlQueryItems
         
         guard let url = urlComponents?.url else {
-            throw URLError(.badURL)
+            return Fail(error: URLError(.badURL))
+                .eraseToAnyPublisher()
         }
         
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = requestModel.httpMethod?.rawValue
         
-        let (data, response) = try await urlSession.data(for: urlRequest)
+        return urlSession
+            .dataTaskPublisher(for: urlRequest)
+            .tryMap { data, response in
+                
+                guard let response = response as? HTTPURLResponse,
+                      (200..<299).contains(response.statusCode) else {
+                    throw URLError(.badServerResponse)
+                }
+                
+                return data
+            }
+            .decode(
+                type: T.responseModel.self,
+                decoder: Decoders.dateDecoder
+            )
+            .eraseToAnyPublisher()
         
-        guard let response = response as? HTTPURLResponse,
-              (200..<299).contains(response.statusCode) else {
-            throw URLError(.badServerResponse)
-        }
-        
-        return try Decoders.dateDecoder.decode(T.responseModel.self, from: data)
     }
 }

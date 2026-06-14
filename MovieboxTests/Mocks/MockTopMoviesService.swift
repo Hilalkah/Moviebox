@@ -6,12 +6,15 @@
 //
 
 import Foundation
+import Combine
 
 final class MockTopMoviesService: NetworkManagerProtocol {
     var movies: [Movie] = []
     
-    func fetch<T: BaseRequest>(with requestModel: T) async throws -> T.responseModel {
+    func fetch<T: BaseRequest>(with requestModel: T) -> AnyPublisher<T.responseModel, Error> {
         let data = TopMoviesResponseModel(results: movies)
-        return data as! T.responseModel
+        return Just(data as! T.responseModel)
+            .setFailureType(to: Error.self)
+            .eraseToAnyPublisher()
     }
 }

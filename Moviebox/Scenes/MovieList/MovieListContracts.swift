@@ -9,7 +9,7 @@ import Foundation
 
 protocol MovieListViewModelProtocol {
     var delegate: MovieListViewModelDelegate? { get set }
-    func load() async
+    func load()
     func selectMovie(at index: Int)
 }
 

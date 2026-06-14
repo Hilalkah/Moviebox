@@ -21,9 +21,7 @@ final class MovieListViewController: UIViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        Task {
-            await viewModel.load()
-        }
+        viewModel.load()
     }
     
     private func setLoading(_ isLoading: Bool) {

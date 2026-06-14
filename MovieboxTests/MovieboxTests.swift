@@ -16,20 +16,32 @@ final class MovieboxTests: XCTestCase {
     private var service: MockTopMoviesService!
 
     override func setUp() {
+        super.setUp()
+        
         service = MockTopMoviesService()
         viewModel = MovieListViewModel(service: service)
         view = MockView()
         viewModel.delegate = view
     }
 
-    func testExample() async throws {
+    func testExample() throws {
         // Given:
         let movie1 = try ResourceLoader.loadMovie(resource: .movie1)
         let movie2 = try ResourceLoader.loadMovie(resource: .movie2)
         service.movies = [movie1, movie2]
         
+        let expectation = XCTestExpectation(
+            description: "Movies loaded"
+        )
+
+        view.onMovieListShown = {
+            expectation.fulfill()
+        }
+
         // When:
-        await viewModel.load()
+        viewModel.load()
+        
+        wait(for: [expectation], timeout: 1)
                 
         // Then:
         XCTAssertEqual(view.outputs.count, 4)
@@ -49,13 +61,24 @@ final class MovieboxTests: XCTestCase {
         XCTAssertEqual(try view.outputs.element(at: 3), .setLoading(false))
     }
     
-    func testNavigation() async throws {
+    func testNavigation() throws {
         // Given:
         let movie1 = try ResourceLoader.loadMovie(resource: .movie1)
         let movie2 = try ResourceLoader.loadMovie(resource: .movie2)
         service.movies = [movie1, movie2]
         
-        await viewModel.load()
+        let expectation = XCTestExpectation(
+            description: "Movies loaded"
+        )
+
+        view.onMovieListShown = {
+            expectation.fulfill()
+        }
+        
+        viewModel.load()
+        
+        wait(for: [expectation], timeout: 1)
+        
         view.reset()
         
         // When:
@@ -70,6 +93,7 @@ private class MockView: MovieListViewModelDelegate {
     
     var outputs: [MovieListViewModelOutput] = []
     var detailRouteCalled = false
+    var onMovieListShown: (() -> Void)?
     
     func reset() {
         outputs.removeAll()
@@ -78,6 +102,10 @@ private class MockView: MovieListViewModelDelegate {
     
     func handleViewModelOutput(_ output: MovieListViewModelOutput) {
         outputs.append(output)
+        
+        if case .showMovieList = output {
+            onMovieListShown?()
+        }
     }
     
     func navigate(to route: MovieListViewRoute) {

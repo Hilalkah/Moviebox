@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Combine
 
 final class MovieListViewModel: MovieListViewModelProtocol {
     
@@ -13,25 +14,38 @@ final class MovieListViewModel: MovieListViewModelProtocol {
     private let service: NetworkManagerProtocol
     private var movies: [Movie] = []
     
+    private var cancellables = Set<AnyCancellable>()
+    
     init(service: NetworkManagerProtocol) {
         self.service = service
     }
     
-    func load() async {
+    func load() {
         notify(.updateTitle("Movies"))
         notify(.setLoading(true))
+                
+        let movieRequest = TopMoviesRequestModel()
         
-        defer { notify(.setLoading(false)) }
-        do {
-            let movieRequest = TopMoviesRequestModel()
-            let response = try await service.fetch(with: movieRequest)
-            movies = response.results
-            let presentations = response.results.map({ MoviePresentation(movie: $0)})
-            notify(.showMovieList(presentations))
-            
-        } catch {
-            print(error)
-        }
+        service.fetch(with: movieRequest)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] completion in
+                guard let self else { return }
+                
+                self.notify(.setLoading(false))
+                
+                if case .failure(let error) = completion {
+                    print(error)
+                }
+                
+            } receiveValue: { [weak self] response in
+                guard let self else { return }
+                
+                self.movies = response.results
+                let presentations = response.results.map({ MoviePresentation(movie: $0)})
+                self.notify(.showMovieList(presentations))
+            }
+            .store(in: &cancellables)
+
     }
     
     func selectMovie(at index: Int) {
